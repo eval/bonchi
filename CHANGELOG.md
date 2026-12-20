@@ -1,14 +1,18 @@
 ## [Unreleased]
 
+## 0.9.0
+
 ### ✨ Features
 
 - `bonchi main` — print the path of the main worktree, from any worktree or subdirectory.
 - `bonchi shellenv` keeps `$WORKTREE_MAIN` set to the main worktree of the current repo in interactive bash and zsh (`ls $WORKTREE_MAIN/plans/<TAB>`).
 - zsh: `bonchi shellenv` defines the dynamic named directory `~[main]`, which expands to the main worktree of the current repo and tab-completes (`bat ~[main]/plans/<TAB>`).
-
-### ✨ Features
-
 - `bonchi list` shows worktrees in creation order (main first) instead of alphabetical path order.
+- `bonchi help` spells out the difference between `remove`, `rmf` and `rmrf`; `rmf` and `rmrf` now have their own detailed help.
+
+### 🐛 Fixes
+
+- `bonchi remove` / `rmf` / `rmrf` no longer error when run from inside the worktree being removed.
 
 ## 0.8.0
 
