@@ -1,5 +1,12 @@
 ## [Unreleased]
 
+## 0.9.1
+
+### 📦 Packaging
+
+- The gem now ships `README.md` and `CHANGELOG.md`.
+- Gem metadata: added `bug_tracker_uri`, dropped the duplicate `homepage_uri`.
+
 ## 0.9.0
 
 ### ✨ Features
