@@ -47,9 +47,9 @@ This gives you auto-cd (jumps into the worktree after create/switch/pr) and tab 
   bonchi create BRANCH [BASE]  # Create new branch + worktree (alias for switch -c)
   bonchi pr NUMBER_OR_URL      # Checkout GitHub PR in worktree
   bonchi switch BRANCH         # Switch to branch in worktree
-  bonchi remove BRANCH         # Remove a worktree (and merged branch)
-  bonchi rmf BRANCH            # Force-remove a worktree (and merged branch)
-  bonchi rmrf BRANCH           # Force-remove a worktree and branch
+  bonchi remove BRANCH         # Remove clean worktree; delete merged branch
+  bonchi rmf BRANCH            # remove + discard uncommitted changes
+  bonchi rmrf BRANCH           # rmf + delete branch even if unmerged
   bonchi list                  # List all worktrees
   bonchi setup [-- ARGS...]    # Run setup in current worktree (ports, copy, pre_setup, setup cmd)
   bonchi shellenv              # Output shell function for auto-cd + completions
@@ -59,6 +59,8 @@ This gives you auto-cd (jumps into the worktree after create/switch/pr) and tab 
 ```
 
 Run `bonchi help <command>` for detailed info on any command.
+
+The remove commands only delete local branches; remote branches are never touched.
 
 Worktrees are created at `~/dev/worktrees/<repo>/<branch>`. Customize via global config or `WORKTREE_ROOT` env var (env var takes precedence).
 

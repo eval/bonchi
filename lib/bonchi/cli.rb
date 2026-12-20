@@ -173,27 +173,59 @@ module Bonchi
       end
     end
 
-    desc "remove BRANCH", "Remove a worktree (and merged branch)"
+    REMOVE_VARIANTS = <<~DESC
+      The three remove commands differ in how much they throw away:
+
+      \x5  remove (rm) — refuses dirty worktrees, keeps unmerged branches
+      \x5  rmf — removes dirty worktrees, keeps unmerged branches
+      \x5  rmrf — removes dirty worktrees, deletes unmerged branches
+
+      A dirty worktree has uncommitted changes or untracked files; removing
+      it discards them. All three delete a merged branch.
+
+      "Merged" means merged into the default branch, locally or on the remote.
+      Only the local branch is deleted; remote branches are never touched.
+    DESC
+
+    desc "remove BRANCH", "Remove clean worktree; delete merged branch"
     long_desc <<~DESC
       Remove a worktree and its directory. Refuses to remove worktrees
-      with uncommitted changes or untracked files unless --force is used.
+      with uncommitted changes or untracked files unless --force is used
+      (`remove --force` is the same as `rmf`).
 
       If the branch has been merged into the default branch, it is
       automatically deleted. Unmerged branches are kept.
 
-      Aliases: rm, rmf (force), rmrf (force + delete unmerged branch)
+      #{REMOVE_VARIANTS}
     DESC
     option :force, type: :boolean, default: false, desc: "Force removal even with uncommitted changes"
     def remove(branch)
       remove_worktree(branch, force: options[:force], delete_branch: :merged)
     end
 
-    desc "rmf BRANCH", "Force-remove a worktree (and merged branch)"
+    desc "rmf BRANCH", "remove + discard uncommitted changes"
+    long_desc <<~DESC
+      Remove a worktree and its directory, even when it has uncommitted
+      changes or untracked files. Those changes are lost.
+
+      If the branch has been merged into the default branch, it is
+      automatically deleted. Unmerged branches are kept.
+
+      #{REMOVE_VARIANTS}
+    DESC
     def rmf(branch)
       remove_worktree(branch, force: true, delete_branch: :merged)
     end
 
-    desc "rmrf BRANCH", "Force-remove a worktree and branch"
+    desc "rmrf BRANCH", "rmf + delete branch even if unmerged"
+    long_desc <<~DESC
+      Remove a worktree and its directory, even when it has uncommitted
+      changes or untracked files, and delete its branch whether merged or
+      not. Uncommitted changes are lost, and so are commits that exist
+      only on this branch (unless pushed).
+
+      #{REMOVE_VARIANTS}
+    DESC
     def rmrf(branch)
       remove_worktree(branch, force: true, delete_branch: :always)
     end
@@ -363,10 +395,10 @@ module Bonchi
                   'setup:Run setup in current worktree'
                   'list:List all worktrees'
                   'ls:List all worktrees'
-                  'remove:Remove a worktree (and merged branch)'
-                  'rm:Remove a worktree (and merged branch)'
-                  'rmf:Force-remove a worktree (and merged branch)'
-                  'rmrf:Force-remove a worktree and branch'
+                  'remove:Remove clean worktree; delete merged branch'
+                  'rm:Remove clean worktree; delete merged branch'
+                  'rmf:remove + discard uncommitted changes'
+                  'rmrf:rmf + delete branch even if unmerged'
                   'prune:Prune stale worktree admin files'
                   'shellenv:Output shell function for auto-cd'
               )
