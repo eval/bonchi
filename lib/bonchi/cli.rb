@@ -132,6 +132,20 @@ module Bonchi
       Setup.new.run(args, upto: options[:upto])
     end
 
+    desc "main", "Print the path of the main worktree"
+    long_desc <<~DESC
+      Print the absolute path of the main worktree. Works from any worktree
+      and any subdirectory. Useful in scripts: `cd "$(bonchi main)"`.
+
+      `bonchi shellenv` (bash and zsh) keeps `$WORKTREE_MAIN` set to the same
+      path in the interactive shell. In zsh it also defines the dynamic named
+      directory `~[main]`, which expands to that path and tab-completes.
+    DESC
+    def main
+      abort "Error: not inside a git repository" unless Git.toplevel
+      puts Git.main_worktree
+    end
+
     desc "list", "List all worktrees"
     long_desc <<~DESC
       List all worktrees. Non-main branches are annotated with:
@@ -357,6 +371,25 @@ module Bonchi
           return $exit_code
       }
 
+      # Print the main worktree of the current repo (same source as `bonchi main`).
+      # Fails outside a git repo.
+      _bonchi_main_worktree() {
+          local line
+          line=$(git worktree list --porcelain 2>/dev/null | head -n 1)
+          [ -n "$line" ] || return 1
+          printf '%s\n' "${line#worktree }"
+      }
+
+      # Keep $WORKTREE_MAIN pointing at the main worktree of the current repo,
+      # or unset it outside a git repo.
+      _bonchi_set_worktree_main() {
+          if WORKTREE_MAIN=$(_bonchi_main_worktree); then
+              export WORKTREE_MAIN
+          else
+              unset WORKTREE_MAIN
+          fi
+      }
+
       # Bash completion
       if [ -n "$BASH_VERSION" ]; then
           _bonchi_complete() {
@@ -364,7 +397,7 @@ module Bonchi
               COMPREPLY=()
               cur="${COMP_WORDS[COMP_CWORD]}"
               prev="${COMP_WORDS[COMP_CWORD-1]}"
-              commands="create switch sw pr setup list ls remove rm rmf rmrf prune shellenv help"
+              commands="create switch sw pr setup main list ls remove rm rmf rmrf prune shellenv help"
 
               if [ $COMP_CWORD -eq 1 ]; then
                   COMPREPLY=( $(compgen -W "$commands" -- "$cur") )
@@ -381,6 +414,20 @@ module Bonchi
               esac
           }
           complete -F _bonchi_complete bonchi
+
+          # $WORKTREE_MAIN: refreshed before each prompt. Bash >= 5.1 allows
+          # PROMPT_COMMAND to be an array; older versions take a string.
+          case "${PROMPT_COMMAND[*]}" in
+              *_bonchi_set_worktree_main*) ;;
+              *)
+                  if [ "${BASH_VERSINFO[0]}" -gt 5 ] || { [ "${BASH_VERSINFO[0]}" -eq 5 ] && [ "${BASH_VERSINFO[1]}" -ge 1 ]; }; then
+                      PROMPT_COMMAND+=(_bonchi_set_worktree_main)
+                  else
+                      PROMPT_COMMAND="${PROMPT_COMMAND:+$PROMPT_COMMAND; }_bonchi_set_worktree_main"
+                  fi
+                  ;;
+          esac
+          _bonchi_set_worktree_main
       fi
 
       # Zsh completion
@@ -393,6 +440,7 @@ module Bonchi
                   'sw:Switch to branch in worktree (-c to create)'
                   'pr:Checkout GitHub PR in worktree'
                   'setup:Run setup in current worktree'
+                  'main:Print the path of the main worktree'
                   'list:List all worktrees'
                   'ls:List all worktrees'
                   'remove:Remove clean worktree; delete merged branch'
@@ -415,6 +463,35 @@ module Bonchi
               fi
           }
           compdef _bonchi_complete_zsh bonchi
+
+          # Dynamic named directory: ~[main] expands to the main worktree of
+          # the current repo, from any worktree or subdirectory. Tab-completes.
+          _bonchi_directory_name() {
+              emulate -L zsh
+              case "$1" in
+                  n)
+                      [[ "$2" == main ]] || return 1
+                      local d
+                      d=$(_bonchi_main_worktree) || return 1
+                      typeset -ga reply
+                      reply=("$d")
+                      return 0
+                      ;;
+                  c)
+                      local expl
+                      _wanted dynamic-dirs expl 'bonchi directory' compadd -S ']' main
+                      ;;
+                  *)
+                      return 1
+                      ;;
+              esac
+          }
+          autoload -Uz add-zsh-hook
+          add-zsh-hook zsh_directory_name _bonchi_directory_name
+
+          # $WORKTREE_MAIN: refreshed on every directory change.
+          add-zsh-hook chpwd _bonchi_set_worktree_main
+          _bonchi_set_worktree_main
       fi
     SHELL
   end
