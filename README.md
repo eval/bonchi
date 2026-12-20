@@ -209,6 +209,29 @@ bin/bonchi-dev <command>
 
 Using [mise](https://mise.jdx.dev/) for env-vars is recommended.
 
+### Installing a local build
+
+To use a checkout (or a worktree of it) as your everyday `bonchi`, with [mise](https://mise.jdx.dev/):
+
+```bash
+mise run install-global            # the checkout or worktree you are in
+mise run install-global my-branch  # the worktree that has my-branch checked out
+```
+
+This builds the gem and installs it into your global Ruby (the one `ruby` resolves to in `$HOME`), not the Ruby this project pins.
+
+Without mise:
+
+```bash
+mkdir -p pkg
+gem build bonchi.gemspec --output pkg/bonchi-dev.gem
+gem install --local pkg/bonchi-dev.gem
+```
+
+`rake install` does the same, but needs `bundle install` first. Either way the gem lands in the Ruby that runs `gem` (or `rake`), which is not always the Ruby your `bonchi` command uses. Check with `gem env gemdir` and `which bonchi`.
+
+Shell integration is read at shell startup, so open a new terminal or run `source <(bonchi shellenv)` to pick up changes to it.
+
 ### Releasing
 
 1. Update `lib/bonchi/version.rb`  

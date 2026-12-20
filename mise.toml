@@ -7,3 +7,32 @@ PROJECT_ROOT = "{{config_root}}"
 
 # To prevent publishing in RubyGems use `gem_push=no rake release`
 gem_push="no"
+
+[tasks.install-global]
+description = "Build a checkout and install it into the global Ruby (the one `ruby` resolves to in $HOME)"
+# No argument: the checkout or worktree you are in.
+# With a branch: the worktree that has that branch checked out.
+usage = 'arg "[branch]" help="Branch whose worktree to install (default: the checkout you are in)"'
+dir = "{{ cwd }}"
+run = """
+set -e
+branch="${usage_branch:-}"
+if [ -n "$branch" ]; then
+  src=$(git -C "{{ config_root }}" worktree list --porcelain | awk -v b="refs/heads/$branch" '
+    $1 == "worktree" { path = substr($0, 10) }
+    $1 == "branch" && $2 == b { print path; exit }')
+  [ -n "$src" ] || { echo "No worktree has branch '$branch' checked out (see: bonchi list)" >&2; exit 1; }
+else
+  src=$(git rev-parse --show-toplevel 2>/dev/null) || src="{{ config_root }}"
+fi
+[ -f "$src/bonchi.gemspec" ] || { echo "Not a bonchi checkout: $src" >&2; exit 1; }
+cd "$src"
+echo "Installing $(git rev-parse --abbrev-ref HEAD) @ $(git rev-parse --short HEAD) from $src"
+# Plain RubyGems build (not rake build): needs no `bundle install`.
+gem_bin="$(cd "$HOME" && mise where ruby)/bin/gem"
+mkdir -p pkg
+"$gem_bin" build bonchi.gemspec --output pkg/bonchi-dev.gem
+"$gem_bin" install --local pkg/bonchi-dev.gem
+rm pkg/bonchi-dev.gem
+echo "Installed into $("$gem_bin" env gemdir)"
+"""
