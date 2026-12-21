@@ -4,6 +4,12 @@
 
 - `bonchi init` prints next steps after generating `.worktree.yml`: edit, try it in a worktree, how to iterate with `bonchi setup --upto`, commit.
 
+### 🐛 Fixes
+
+- `bonchi pr` — upstream tracking is now set even when the PR's head branch was never fetched locally (previously setting it failed and the branch was left without upstream).
+- `bonchi pr` — a PR from a fork now tracks its branch on the fork, so `git pull` works. Previously it tried `origin`, and could end up tracking a same-named branch there (e.g. the fork's `main` tracking `origin/main`).
+- `bonchi pr` prints the command to push to the PR (`git push <remote> HEAD:<branch>`), since a bare `git push` is refused when the local name `pr-<n>` differs from the upstream name. For a fork that doesn't allow edits from maintainers it says so instead.
+
 ## 0.9.1
 
 ### 📦 Packaging

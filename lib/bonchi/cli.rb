@@ -78,6 +78,10 @@ module Bonchi
       The worktree branch will be named pr-<number>.
       If the worktree already exists, switches to it instead.
 
+      The branch tracks the PR's head branch, on origin or on the fork the PR
+      comes from, so `git pull` works. The command to push to the PR is
+      printed; pushing to a fork needs "Allow edits from maintainers" on the PR.
+
       When a .worktree.yml exists in the main worktree, setup runs automatically.
       Skip with --no-setup, or use --upto STEP to run only up to a specific step.
     DESC
@@ -97,8 +101,9 @@ module Bonchi
 
       Git.fetch_pr(pr_number)
       Git.worktree_add(path, branch)
-      Git.set_pr_upstream(pr_number)
+      head = Git.set_pr_upstream(pr_number)
       puts "PR ##{pr_number} checked out at: #{path}"
+      puts pr_push_hint(head) if head
 
       signal_cd(path)
 
@@ -296,6 +301,16 @@ module Bonchi
       end
 
       signal_cd(main)
+    end
+
+    # git's default push.default (simple) refuses a bare `git push` when the
+    # local name (pr-<n>) differs from the upstream name, so spell it out.
+    def pr_push_hint(head)
+      if head.can_push
+        "To push to the PR: git push #{head.fork_url || "origin"} HEAD:#{head.branch}"
+      else
+        "This PR comes from a fork that doesn't allow edits from maintainers: you can pull, not push."
+      end
     end
 
     def init_next_steps(linked:)
