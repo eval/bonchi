@@ -1,3 +1,4 @@
+require "json"
 require "shellwords"
 
 module Bonchi
@@ -17,7 +18,19 @@ module Bonchi
 
     def default_base_branch
       ref = `git symbolic-ref refs/remotes/origin/HEAD 2>/dev/null`.strip
-      ref.empty? ? "main" : ref.sub(%r{^refs/remotes/origin/}, "")
+      return ref.sub(%r{^refs/remotes/origin/}, "") unless ref.empty?
+
+      # origin/HEAD is unset (no remote, or the remote was added by hand
+      # instead of cloned): guess from what exists locally.
+      configured = `git config init.defaultBranch 2>/dev/null`.strip
+      candidates = [configured, "main", "master"].reject(&:empty?).uniq
+      candidates.find { |name| branch_exists?(name) } || main_worktree_branch || "main"
+    end
+
+    # Branch checked out in the main worktree, nil when its HEAD is detached.
+    def main_worktree_branch
+      branch = `git -C #{main_worktree.shellescape} symbolic-ref --quiet --short HEAD 2>/dev/null`.strip
+      branch.empty? ? nil : branch
     end
 
     def main_worktree
@@ -107,13 +120,69 @@ module Bonchi
       system("git", "fetch", "origin", "pull/#{pr_number}/head:pr-#{pr_number}")
     end
 
-    def set_pr_upstream(pr_number)
-      head_ref = `gh pr view #{pr_number} --json headRefName -q .headRefName`.strip
-      return if head_ref.empty?
+    # Where a PR's head branch lives.
+    #   branch   - name of the head branch
+    #   fork_url - git URL of the fork, nil for a PR from a branch on origin
+    #   can_push - whether we may push to it (always true on origin; for a
+    #              fork only with "Allow edits from maintainers")
+    # keyword_init is needed on Ruby 3.1, which the gemspec still supports.
+    PrHead = Struct.new(:branch, :fork_url, :can_push, keyword_init: true) # rubocop:disable Style/RedundantStructKeywordInit
 
-      if system("git", "branch", "--set-upstream-to", "origin/#{head_ref}", "pr-#{pr_number}")
-        puts "Upstream set to origin/#{head_ref}"
+    # Returns a PrHead, or nil when gh can't tell or the fork is gone.
+    def pr_head(pr_number)
+      fields = "headRefName,isCrossRepository,maintainerCanModify,headRepository,headRepositoryOwner"
+      data = JSON.parse(`gh pr view #{pr_number} --json #{fields} 2>/dev/null`)
+      branch = data["headRefName"]
+      return nil if branch.nil? || branch.empty?
+      return PrHead.new(branch: branch, fork_url: nil, can_push: true) unless data["isCrossRepository"]
+
+      owner = data.dig("headRepositoryOwner", "login")
+      name = data.dig("headRepository", "name")
+      return nil unless owner && name
+
+      origin = `git remote get-url origin 2>/dev/null`.strip
+      PrHead.new(branch: branch, fork_url: fork_url(origin, owner, name), can_push: data["maintainerCanModify"] == true)
+    rescue JSON::ParserError
+      nil
+    end
+
+    # The fork's URL in the same style (ssh/https, host) as origin's: swaps
+    # the trailing owner/repo of origin's URL. Falls back to GitHub over
+    # https when origin isn't a URL with a host.
+    def fork_url(origin_url, owner, name)
+      fallback = "https://github.com/#{owner}/#{name}.git"
+      return fallback unless origin_url.match?(%r{\A(\w+://|[^/\s]+@[^/\s]+:)})
+
+      swapped = origin_url.sub(%r{[^/:]+/[^/]+?(?:\.git)?/?\z}, "#{owner}/#{name}.git")
+      (swapped == origin_url) ? fallback : swapped
+    end
+
+    # Make pr-<n> track the PR's head branch (on origin, or on the fork it
+    # comes from), so `git pull` works. Returns the PrHead when tracking was
+    # set up, nil otherwise.
+    def set_pr_upstream(pr_number)
+      head = pr_head(pr_number)
+      return nil unless head
+
+      remote = head.fork_url || "origin"
+      unless head.fork_url
+        # `fetch_pr` only fetches pull/<n>/head, so origin/<branch> may not
+        # exist locally yet. Fetch it so status and `@{upstream}` work.
+        system("git", "fetch", "--quiet", "origin",
+          "+refs/heads/#{head.branch}:refs/remotes/origin/#{head.branch}")
       end
+
+      # Written directly instead of `git branch --set-upstream-to`: that needs
+      # a remote-tracking branch, which a fork URL doesn't have and which
+      # origin lacks when its fetch refspec doesn't cover the branch
+      # (e.g. a --single-branch clone).
+      local = "pr-#{pr_number}"
+      ok = system("git", "config", "branch.#{local}.remote", remote) &&
+        system("git", "config", "branch.#{local}.merge", "refs/heads/#{head.branch}")
+      return nil unless ok
+
+      puts "Upstream set to #{head.fork_url ? "#{head.branch} on #{remote}" : "origin/#{head.branch}"}"
+      head
     end
 
     def worktree_dir(branch)

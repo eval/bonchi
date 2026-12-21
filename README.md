@@ -92,7 +92,22 @@ Handy for files that live only in the main checkout, like untracked notes or pla
 
 ## Project config
 
-Drop a `.worktree.yml` in your project root:
+A `.worktree.yml` in your project describes how a new worktree is set up: files to copy or link, ports to allocate, files to edit, commands to run.
+
+### Getting started
+
+The easiest way to write one is in a worktree, where you can try it right away:
+
+```bash
+bonchi create worktree-config   # a worktree to work out the config in
+bonchi init                     # generates .worktree.yml and prints next steps
+```
+
+Then follow the printed steps: edit the file, run `bonchi setup` to try it (`--upto STEP` stops after a step), and repeat until the worktree comes up the way you want. Once it works, commit the file to share it with everyone working on the repo, or copy it to the main worktree (`cp .worktree.yml "$(bonchi main)"`) to keep it to yourself.
+
+### Reference
+
+An example `.worktree.yml`:
 
 ```yaml
 min_version: 0.4.0
@@ -127,9 +142,9 @@ setup: mise exec -- bin/setup
 | `ports` | Env var names — unique ports allocated from a global pool |
 | `edit` | Edits applied to files: `replace`, `append`, `upsert` — env vars (`$VAR`) are expanded (see below). Aliased as `replace` for backwards compatibility. |
 | `pre_setup` | Commands run before the setup command (env vars are available) |
-| `setup` | The setup command to run (default: `bin/setup`) |
+| `setup` | The setup command to run last, e.g. `bin/setup` (none by default) |
 
-`bonchi create` auto-runs setup when `.worktree.yml` exists. Skip with `--no-setup`.
+`bonchi create` (and `switch`, `pr`) auto-runs setup when `.worktree.yml` exists in the new worktree or in the main worktree. Skip with `--no-setup`, or stop after a step with `--upto STEP` (`copy`, `link`, `ports`, `edit`, `pre_setup`, `setup`).
 
 If `.worktree.yml` exists in the linked worktree, it takes precedence over the main worktree's — useful for trying out config changes in a single worktree without touching main, or for committing a per-branch config. The main worktree's config is the fallback when no local config is present.
 

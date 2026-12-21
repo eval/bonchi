@@ -23,7 +23,8 @@ module Bonchi
       Use -c to create a new branch (like git switch -c). Use --base to specify
       the base branch (defaults to the repository's default branch, e.g. main).
 
-      When a .worktree.yml exists in the main worktree, setup runs automatically.
+      When a .worktree.yml exists in the new worktree or in the main worktree,
+      setup runs automatically.
       Skip with --no-setup, or use --upto STEP to run only up to a specific step.
 
       Aliases: sw, create (implies -c)
@@ -31,7 +32,7 @@ module Bonchi
     option :c, type: :boolean, default: false, desc: "Create a new branch"
     option :base, type: :string, desc: "Base branch for -c (default: repository default branch)"
     option :setup, type: :boolean, default: true, desc: "Run setup after creating worktree"
-    option :upto, type: :string, desc: "Run setup steps up to and including STEP (copy, link, ports, replace, pre_setup, setup)"
+    option :upto, type: :string, desc: "Run setup steps up to and including STEP (copy, link, ports, edit, pre_setup, setup)"
     def switch(branch)
       abort "Error: --base requires -c flag" if options[:base] && !options[:c]
 
@@ -56,7 +57,7 @@ module Bonchi
       puts "Worktree created at: #{path}"
       signal_cd(path)
 
-      if options[:setup] && Config.from_main_worktree
+      if options[:setup] && Config.exist_for?(path)
         puts ""
         Setup.new(worktree: path).run(upto: options[:upto])
       end
@@ -64,7 +65,7 @@ module Bonchi
 
     desc "create BRANCH [BASE]", "Create new branch + worktree (alias for switch -c)"
     option :setup, type: :boolean, default: true, desc: "Run setup after creating worktree"
-    option :upto, type: :string, desc: "Run setup steps up to and including STEP (copy, link, ports, replace, pre_setup, setup)"
+    option :upto, type: :string, desc: "Run setup steps up to and including STEP (copy, link, ports, edit, pre_setup, setup)"
     def create(branch, base = nil)
       invoke :switch, [branch], c: true, base: base, setup: options[:setup], upto: options[:upto]
     end
@@ -78,11 +79,16 @@ module Bonchi
       The worktree branch will be named pr-<number>.
       If the worktree already exists, switches to it instead.
 
-      When a .worktree.yml exists in the main worktree, setup runs automatically.
+      The branch tracks the PR's head branch, on origin or on the fork the PR
+      comes from, so `git pull` works. The command to push to the PR is
+      printed; pushing to a fork needs "Allow edits from maintainers" on the PR.
+
+      When a .worktree.yml exists in the new worktree or in the main worktree,
+      setup runs automatically.
       Skip with --no-setup, or use --upto STEP to run only up to a specific step.
     DESC
     option :setup, type: :boolean, default: true, desc: "Run setup after creating worktree"
-    option :upto, type: :string, desc: "Run setup steps up to and including STEP (copy, link, ports, replace, pre_setup, setup)"
+    option :upto, type: :string, desc: "Run setup steps up to and including STEP (copy, link, ports, edit, pre_setup, setup)"
     def pr(input)
       pr_number = extract_pr_number(input)
       branch = "pr-#{pr_number}"
@@ -97,12 +103,13 @@ module Bonchi
 
       Git.fetch_pr(pr_number)
       Git.worktree_add(path, branch)
-      Git.set_pr_upstream(pr_number)
+      head = Git.set_pr_upstream(pr_number)
       puts "PR ##{pr_number} checked out at: #{path}"
+      puts pr_push_hint(head) if head
 
       signal_cd(path)
 
-      if options[:setup] && Config.from_main_worktree
+      if options[:setup] && Config.exist_for?(path)
         puts ""
         Setup.new(worktree: path).run(upto: options[:upto])
       end
@@ -124,10 +131,12 @@ module Bonchi
 
       File.write(path, WORKTREE_YML_TEMPLATE)
       puts "Created #{path}"
+      puts ""
+      puts init_next_steps(linked: root != Git.main_worktree)
     end
 
     desc "setup [-- ARGS...]", "Run setup in current worktree (ports, copy, pre_setup, setup cmd)"
-    option :upto, type: :string, desc: "Run steps up to and including STEP (copy, link, ports, replace, pre_setup, setup)"
+    option :upto, type: :string, desc: "Run steps up to and including STEP (copy, link, ports, edit, pre_setup, setup)"
     def setup(*args)
       Setup.new.run(args, upto: options[:upto])
     end
@@ -296,6 +305,47 @@ module Bonchi
       signal_cd(main)
     end
 
+    # git's default push.default (simple) refuses a bare `git push` when the
+    # local name (pr-<n>) differs from the upstream name, so spell it out.
+    def pr_push_hint(head)
+      if head.can_push
+        "To push to the PR: git push #{head.fork_url || "origin"} HEAD:#{head.branch}"
+      else
+        "This PR comes from a fork that doesn't allow edits from maintainers: you can pull, not push."
+      end
+    end
+
+    def init_next_steps(linked:)
+      if linked
+        <<~STEPS
+          Next steps:
+            1. Edit .worktree.yml: files to copy, ports to allocate, the setup command.
+            2. Run `bonchi setup` here to try it. This worktree's file is used
+               instead of the one in the main worktree.
+            3. Iterate: edit the file and re-run. To stop after a step, use
+               `bonchi setup --upto STEP`, e.g. `--upto pre_setup`.
+               Steps, in order: #{Setup::STEPS.join(", ")}.
+            4. Once it works, either:
+               - commit it, for everyone working on this repo: worktrees of
+                 branches that have the file are set up with it.
+               - keep it to yourself: cp .worktree.yml "$(bonchi main)"
+        STEPS
+      else
+        <<~STEPS
+          Next steps:
+            1. Edit .worktree.yml: files to copy, ports to allocate, the setup command.
+            2. Try it: `bonchi create my-branch` makes a worktree and runs setup.
+            3. Iterate: the new worktree uses the file here, in the main
+               worktree. Edit it and re-run `bonchi setup` in the worktree.
+               To stop after a step, use `bonchi setup --upto STEP`, e.g.
+               `--upto pre_setup`.
+               Steps, in order: #{Setup::STEPS.join(", ")}.
+            4. Once it works, commit it for everyone working on this repo, or
+               leave it uncommitted to keep it to yourself.
+        STEPS
+      end
+    end
+
     def signal_cd(path)
       cd_file = ENV["BONCHI_CD_FILE"]
       if cd_file
@@ -355,8 +405,8 @@ module Bonchi
       # pre_setup:
       #   - echo "preparing..."
 
-      # The setup command to run (default: bin/setup).
-      setup: bin/setup
+      # The setup command to run last (none by default).
+      # setup: bin/setup
     YAML
 
     SHELL_ENV = <<~'SHELL'
