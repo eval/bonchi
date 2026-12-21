@@ -127,7 +127,7 @@ setup: mise exec -- bin/setup
 | `ports` | Env var names — unique ports allocated from a global pool |
 | `edit` | Edits applied to files: `replace`, `append`, `upsert` — env vars (`$VAR`) are expanded (see below). Aliased as `replace` for backwards compatibility. |
 | `pre_setup` | Commands run before the setup command (env vars are available) |
-| `setup` | The setup command to run (default: `bin/setup`) |
+| `setup` | The setup command to run last, e.g. `bin/setup` (none by default) |
 
 `bonchi create` auto-runs setup when `.worktree.yml` exists. Skip with `--no-setup`.
 

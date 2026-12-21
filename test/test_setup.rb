@@ -294,3 +294,78 @@ class TestInitAnchoring < Minitest::Test
     end
   end
 end
+
+class TestSetupCommand < Minitest::Test
+  def setup
+    @tmpdir = Dir.mktmpdir
+    @main = File.join(@tmpdir, "main")
+    @linked = File.join(@tmpdir, "linked")
+    FileUtils.mkdir_p(@main)
+    FileUtils.mkdir_p(@linked)
+    @setup = Bonchi::Setup.allocate
+    @setup.instance_variable_set(:@worktree, @linked)
+    @setup.instance_variable_set(:@main_worktree, @main)
+    ENV["WORKTREE_ROOT"] = @tmpdir
+  end
+
+  def teardown
+    FileUtils.remove_entry(@tmpdir)
+    %w[WORKTREE_ROOT WORKTREE_BRANCH WORKTREE_BRANCH_SLUG WORKTREE_MAIN WORKTREE_LINKED].each { |k| ENV.delete(k) }
+  end
+
+  # Runs setup with `exec` recorded instead of replacing the test process.
+  def run_setup
+    execed = nil
+    out = nil
+    Bonchi::Git.stub(:main_worktree, @main) do
+      Bonchi::Git.stub(:current_branch, "feat/x") do
+        @setup.stub(:exec, ->(*cmd) { execed = cmd }) do
+          out, = capture_io { @setup.run }
+        end
+      end
+    end
+    [execed, out]
+  end
+
+  def add_bin_setup
+    path = File.join(@linked, "bin/setup")
+    FileUtils.mkdir_p(File.dirname(path))
+    File.write(path, "#!/bin/sh\n")
+    File.chmod(0o755, path)
+  end
+
+  def test_runs_configured_setup_command
+    File.write(File.join(@main, ".worktree.yml"), "setup: mise exec -- bin/setup\n")
+
+    execed, = run_setup
+
+    assert_equal %w[mise exec -- bin/setup], execed
+  end
+
+  def test_runs_nothing_without_setup_key
+    File.write(File.join(@main, ".worktree.yml"), "copy: []\n")
+    add_bin_setup
+
+    execed, out = run_setup
+
+    assert_nil execed
+    assert_includes out, "add `setup: bin/setup` to .worktree.yml"
+  end
+
+  def test_no_hint_without_bin_setup
+    File.write(File.join(@main, ".worktree.yml"), "copy: []\n")
+
+    execed, out = run_setup
+
+    assert_nil execed
+    refute_includes out, "bin/setup"
+  end
+
+  def test_generated_config_runs_without_setup_command
+    File.write(File.join(@main, ".worktree.yml"), Bonchi::CLI::WORKTREE_YML_TEMPLATE)
+
+    execed, = run_setup
+
+    assert_nil execed
+  end
+end

@@ -396,8 +396,8 @@ module Bonchi
       # pre_setup:
       #   - echo "preparing..."
 
-      # The setup command to run (default: bin/setup).
-      setup: bin/setup
+      # The setup command to run last (none by default).
+      # setup: bin/setup
     YAML
 
     SHELL_ENV = <<~'SHELL'

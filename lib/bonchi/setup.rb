@@ -45,7 +45,13 @@ module Bonchi
       allocate_ports(config.ports) if run_steps.include?("ports") && config.ports.any?
       replace_in_files(config.replace) if run_steps.include?("replace") && config.replace.any?
       run_pre_setup(config.pre_setup) if run_steps.include?("pre_setup")
-      exec_setup(config.setup, args) if run_steps.include?("setup")
+      return unless run_steps.include?("setup")
+
+      if config.setup
+        exec_setup(config.setup, args)
+      elsif File.executable?(File.join(@worktree, "bin/setup"))
+        puts "No setup command configured. To run bin/setup, add `setup: bin/setup` to .worktree.yml."
+      end
     end
 
     private
