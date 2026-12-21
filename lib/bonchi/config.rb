@@ -35,6 +35,12 @@ module Bonchi
       from_worktree(Git.main_worktree)
     end
 
+    # Whether setup has a config to run with for the worktree at dir: its
+    # own .worktree.yml, or the main worktree's.
+    def self.exist_for?(dir)
+      [dir, Git.main_worktree].any? { |d| File.exist?(File.join(d, ".worktree.yml")) }
+    end
+
     def self.from_worktree(dir)
       path = File.join(dir, ".worktree.yml")
       return nil unless File.exist?(path)

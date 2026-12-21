@@ -6,10 +6,12 @@
 
 ### ✨ Features
 
-- `bonchi init` prints next steps after generating `.worktree.yml`: edit, try it in a worktree, how to iterate with `bonchi setup --upto`, commit.
+- `bonchi init` prints next steps after generating `.worktree.yml`: edit, try it in a worktree, how to iterate with `bonchi setup --upto`, then commit it for the team or copy it to the main worktree to keep it personal.
 
 ### 🐛 Fixes
 
+- `bonchi create`, `switch` and `pr` now also run setup when only the new worktree has a `.worktree.yml` (e.g. a config committed on a branch that isn't in the main worktree yet). Previously setup was silently skipped unless the main worktree had one.
+- `--upto` names the edit step `edit`, like the config key. `replace` still works.
 - `bonchi create` (and `switch -c`, `list`, `rm`) no longer assume a `main` branch when `origin/HEAD` is unset (no remote, or a remote added by hand). The default base branch then falls back to `init.defaultBranch`, `main` or `master` — whichever exists — and finally the branch of the main worktree. Previously: `fatal: invalid reference: main`.
 - `bonchi pr` — upstream tracking is now set even when the PR's head branch was never fetched locally (previously setting it failed and the branch was left without upstream).
 - `bonchi pr` — a PR from a fork now tracks its branch on the fork, so `git pull` works. Previously it tried `origin`, and could end up tracking a same-named branch there (e.g. the fork's `main` tracking `origin/main`).
