@@ -124,6 +124,8 @@ module Bonchi
 
       File.write(path, WORKTREE_YML_TEMPLATE)
       puts "Created #{path}"
+      puts ""
+      puts init_next_steps(linked: root != Git.main_worktree)
     end
 
     desc "setup [-- ARGS...]", "Run setup in current worktree (ports, copy, pre_setup, setup cmd)"
@@ -294,6 +296,30 @@ module Bonchi
       end
 
       signal_cd(main)
+    end
+
+    def init_next_steps(linked:)
+      if linked
+        <<~STEPS
+          Next steps:
+            1. Edit .worktree.yml: files to copy, ports to allocate, the setup command.
+            2. Run `bonchi setup` here to try it. This worktree's file is used
+               instead of the one in the main worktree.
+            3. Missing something? Edit the file and re-run setup. Use
+               `bonchi setup --upto copy` to stop after a step.
+            4. Commit .worktree.yml once it works.
+        STEPS
+      else
+        <<~STEPS
+          Next steps:
+            1. Edit .worktree.yml: files to copy, ports to allocate, the setup command.
+            2. Try it: `bonchi create my-branch` makes a worktree and runs setup.
+            3. Missing something? The new worktree uses the file here, in the
+               main worktree. Edit it and re-run `bonchi setup` in the worktree.
+               Use `bonchi setup --upto copy` to stop after a step.
+            4. Commit .worktree.yml once it works.
+        STEPS
+      end
     end
 
     def signal_cd(path)

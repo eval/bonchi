@@ -275,8 +275,10 @@ class TestInitAnchoring < Minitest::Test
 
   def test_init_writes_config_at_git_toplevel_from_subdir
     Bonchi::Git.stub(:toplevel, @tmpdir) do
-      Dir.chdir(@subdir) do
-        silenced { @cli.init }
+      Bonchi::Git.stub(:main_worktree, @tmpdir) do
+        Dir.chdir(@subdir) do
+          silenced { @cli.init }
+        end
       end
     end
 

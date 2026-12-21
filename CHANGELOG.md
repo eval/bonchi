@@ -1,5 +1,9 @@
 ## [Unreleased]
 
+### ✨ Features
+
+- `bonchi init` prints next steps after generating `.worktree.yml`: edit, try it in a worktree, how to iterate with `bonchi setup --upto`, commit.
+
 ## 0.9.1
 
 ### 📦 Packaging
