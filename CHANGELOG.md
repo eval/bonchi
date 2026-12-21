@@ -6,6 +6,7 @@
 
 ### 🐛 Fixes
 
+- `bonchi create` (and `switch -c`, `list`, `rm`) no longer assume a `main` branch when `origin/HEAD` is unset (no remote, or a remote added by hand). The default base branch then falls back to `init.defaultBranch`, `main` or `master` — whichever exists — and finally the branch of the main worktree. Previously: `fatal: invalid reference: main`.
 - `bonchi pr` — upstream tracking is now set even when the PR's head branch was never fetched locally (previously setting it failed and the branch was left without upstream).
 - `bonchi pr` — a PR from a fork now tracks its branch on the fork, so `git pull` works. Previously it tried `origin`, and could end up tracking a same-named branch there (e.g. the fork's `main` tracking `origin/main`).
 - `bonchi pr` prints the command to push to the PR (`git push <remote> HEAD:<branch>`), since a bare `git push` is refused when the local name `pr-<n>` differs from the upstream name. For a fork that doesn't allow edits from maintainers it says so instead.

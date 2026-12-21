@@ -18,7 +18,19 @@ module Bonchi
 
     def default_base_branch
       ref = `git symbolic-ref refs/remotes/origin/HEAD 2>/dev/null`.strip
-      ref.empty? ? "main" : ref.sub(%r{^refs/remotes/origin/}, "")
+      return ref.sub(%r{^refs/remotes/origin/}, "") unless ref.empty?
+
+      # origin/HEAD is unset (no remote, or the remote was added by hand
+      # instead of cloned): guess from what exists locally.
+      configured = `git config init.defaultBranch 2>/dev/null`.strip
+      candidates = [configured, "main", "master"].reject(&:empty?).uniq
+      candidates.find { |name| branch_exists?(name) } || main_worktree_branch || "main"
+    end
+
+    # Branch checked out in the main worktree, nil when its HEAD is detached.
+    def main_worktree_branch
+      branch = `git -C #{main_worktree.shellescape} symbolic-ref --quiet --short HEAD 2>/dev/null`.strip
+      branch.empty? ? nil : branch
     end
 
     def main_worktree
