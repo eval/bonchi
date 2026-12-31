@@ -9,7 +9,8 @@ module Bonchi
     attr_reader :copy, :link, :ports, :replace, :pre_setup, :setup
 
     def initialize(path)
-      data = YAML.load_file(path)
+      # A file with every key commented out (as `bonchi init` generates) loads as nil.
+      data = YAML.load_file(path) || {}
 
       unknown = data.keys - KNOWN_KEYS
       unknown.each { |k| warn "#{color(:yellow)}Warning:#{reset} unknown key '#{k}' in .worktree.yml, ignoring" }
@@ -25,13 +26,19 @@ module Bonchi
       @ports = Array(data["ports"])
       @replace = data["edit"] || data["replace"] || {}
       @pre_setup = Array(data["pre_setup"])
-      @setup = data["setup"] || "bin/setup"
+      @setup = data["setup"]
 
       validate!
     end
 
     def self.from_main_worktree
       from_worktree(Git.main_worktree)
+    end
+
+    # Whether setup has a config to run with for the worktree at dir: its
+    # own .worktree.yml, or the main worktree's.
+    def self.exist_for?(dir)
+      [dir, Git.main_worktree].any? { |d| File.exist?(File.join(d, ".worktree.yml")) }
     end
 
     def self.from_worktree(dir)
@@ -72,7 +79,7 @@ module Bonchi
         end
       end
 
-      unless @setup.is_a?(String)
+      unless @setup.nil? || @setup.is_a?(String)
         abort "#{color(:red)}Error:#{reset} 'setup' must be a string"
       end
     end

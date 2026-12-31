@@ -10,9 +10,10 @@ module Bonchi
       @main_worktree = Git.main_worktree
     end
 
-    STEPS = %w[copy link ports replace pre_setup setup].freeze
+    STEPS = %w[copy link ports edit pre_setup setup].freeze
 
     def run(args = [], upto: nil)
+      upto = "edit" if upto == "replace" # former name of the step
       if upto && !STEPS.include?(upto)
         abort "#{color(:red)}Error:#{reset} unknown step '#{upto}'. Valid steps: #{STEPS.join(", ")}"
       end
@@ -43,9 +44,15 @@ module Bonchi
       copy_files(config.copy) if run_steps.include?("copy")
       link_files(config.link) if run_steps.include?("link")
       allocate_ports(config.ports) if run_steps.include?("ports") && config.ports.any?
-      replace_in_files(config.replace) if run_steps.include?("replace") && config.replace.any?
+      replace_in_files(config.replace) if run_steps.include?("edit") && config.replace.any?
       run_pre_setup(config.pre_setup) if run_steps.include?("pre_setup")
-      exec_setup(config.setup, args) if run_steps.include?("setup")
+      return unless run_steps.include?("setup")
+
+      if config.setup
+        exec_setup(config.setup, args)
+      elsif File.executable?(File.join(@worktree, "bin/setup"))
+        puts "No setup command configured. To run bin/setup, add `setup: bin/setup` to .worktree.yml."
+      end
     end
 
     private
